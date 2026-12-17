@@ -10,9 +10,6 @@ Part of the [Orbit framework](https://github.com/galaxy-orbit/packages) — a Ne
 ```bash
 bun add @galaxy-stack/orbit-database
 ```
-
-# @galaxy-stack/orbit-database
-
 ## Mô tả
 Module database cho Orbit với Repository pattern, Transaction decorators và tích hợp Drizzle ORM.
 

@@ -220,17 +220,53 @@ export class BunDataSource implements DataSource {
       throw new Error('DataSource is not initialized');
     }
 
+    // 1) drizzle `execute` (node-postgres, postgres-js, libsql, mysql2 drizzle).
     if (typeof this.db.execute === 'function') {
-      const result = await this.db.execute(sql, params);
-      return result.rows || result;
+      try {
+        const result = await this.db.execute(sql, params);
+        return this.normalizeQueryRows<T>(result);
+      } catch (error) {
+        // bun:sqlite drizzle exposes execute only on some versions; fall through
+        // when it is not a supported raw execution method.
+        if (!this.client || typeof this.client.query !== 'function') throw error;
+      }
     }
 
+    // 2) Driver-level query: pg.Pool / mysql2 (`query(sql, values[])`) and
+    // bun:sqlite (`query(sql)` returns a Statement; `.all(...params)` binds).
     if (this.client && typeof this.client.query === 'function') {
-      const result = await this.client.query(sql, params);
-      return result.rows || result;
+      const result = params === undefined
+        ? await this.client.query(sql)
+        : await this.client.query(sql, params);
+      if (result && typeof result.all === 'function' && typeof result.rows === 'undefined') {
+        return this.normalizeQueryRows<T>(result.all(...(params ?? [])));
+      }
+      return this.normalizeQueryRows<T>(result);
+    }
+
+    // 3) Drizzle's bun:sqlite `db.all(sql, params)` fallback.
+    if (typeof this.db.all === 'function') {
+      return this.normalizeQueryRows<T>(await this.db.all(sql, params ?? []));
     }
 
     throw new Error('Raw query not supported for this database type');
+  }
+
+  /** Normalize the many driver result shapes to a plain row array. */
+  private normalizeQueryRows<T>(result: any): T[] {
+    if (result === null || result === undefined) return [];
+    if (Array.isArray(result)) {
+      // mysql2 returns [rows, fields]
+      if (result.length === 2 && Array.isArray(result[0]) && Array.isArray(result[1])) {
+        return result[0] as T[];
+      }
+      return result as T[];
+    }
+    if (Array.isArray(result.rows)) return result.rows as T[];
+    if (typeof result[Symbol.iterator] === 'function' && typeof result.all === 'function') {
+      return Array.from(result) as T[];
+    }
+    return result as T[];
   }
 
   getDrizzle(): any {

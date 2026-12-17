@@ -1,19 +1,36 @@
 {
   "name": "@galaxy-stack/orbit-database",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Database module for Orbit framework with repository pattern and transaction support",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
   "scripts": {
-    "build": "bun build ./src/index.ts --outdir ./dist --target bun --packages external",
+    "build": "rm -rf ./dist && bun build ./src/index.ts --outdir ./dist --target bun --packages external",
+    "build:types": "bash scripts/build-types.sh",
     "dev": "bun --watch src/index.ts",
     "typecheck": "tsc --noEmit",
-    "build:types": "bash scripts/build-types.sh",
+    "test": "bun test",
     "changeset": "changeset"
   },
   "dependencies": {
-    "@galaxy-stack/orbit-core": "^0.2.0"
+    "@galaxy-stack/orbit-core": "^0.3.0"
+  },
+  "devDependencies": {
+    "drizzle-orm": "^0.29.0",
+    "typescript": "^5.0.0",
+    "pg": "^8.16.3",
+    "@types/pg": "^8.16.3",
+    "reflect-metadata": "^0.2.2",
+    "@changesets/cli": "^2.27.0",
+    "@types/bun": "latest",
+    "@types/node": "^22.0.0"
   },
   "peerDependencies": {
     "drizzle-orm": ">=0.29.0"
@@ -23,35 +40,22 @@
       "optional": true
     }
   },
-  "devDependencies": {
-    "drizzle-orm": "^0.29.0",
-    "typescript": "^5.0.0",
-    "pg": "^8.16.3",
-    "@types/pg": "^8.16.3",
-    "reflect-metadata": "^0.2.2",
-    "@changesets/cli": "^2.27.0",
-    "@types/bun": "latest"
-  },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
-  },
+  "author": "Orbit Team",
   "license": "MIT",
   "publishConfig": {
     "access": "public"
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galaxy-orbit/orbit-database.git"
   },
+  "homepage": "https://galaxy-orbit-framework.vercel.app",
   "bugs": {
-    "url": "https://github.com/galaxy-orbit/orbit-cli/issues"
-  },
-  "homepage": "https://galaxy-orbit-framework.vercel.app"
+    "url": "https://github.com/galaxy-orbit/orbit-database/issues"
+  }
 }
