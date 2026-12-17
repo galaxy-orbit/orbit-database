@@ -1,6 +1,6 @@
 {
   "name": "@galaxy-stack/orbit-database",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Database module for Orbit framework with repository pattern and transaction support",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,13 +20,16 @@
     "changeset": "changeset"
   },
   "dependencies": {
-    "@galaxy-stack/orbit-core": "^0.3.0"
+    "@galaxy-stack/orbit-core": "^0.3.1"
   },
   "devDependencies": {
-    "drizzle-orm": "^0.29.0",
-    "typescript": "^5.0.0",
-    "pg": "^8.16.3",
+    "@libsql/client": "^0.18.0",
     "@types/pg": "^8.16.3",
+    "drizzle-orm": "^0.29.0",
+    "mongodb": "^7.10.1",
+    "mysql2": "^3.27.0",
+    "pg": "^8.16.3",
+    "typescript": "^5.0.0",
     "reflect-metadata": "^0.2.2",
     "@changesets/cli": "^2.27.0",
     "@types/bun": "latest",

@@ -71,16 +71,73 @@ describe('BunDataSource lifecycle (sqlite)', () => {
     await ds.destroy();
   });
 
-  test('connect failure for unsupported driver is wrapped and not initialized', async () => {
-    const ds = createDataSource({ type: 'libsql', url: 'file:mem.db' });
-    await expect(ds.initialize()).rejects.toThrow('LibSQL initialization failed');
-    expect(ds.isInitialized).toBe(false);
+  test('driver connect failures are wrapped, not initialized and leave no client', async () => {
+    const libsql = createDataSource({ type: 'libsql', url: 'file:/dev/null/orbit/nope.db' });
+    await expect(libsql.initialize()).rejects.toThrow('LibSQL initialization failed');
+    expect(libsql.isInitialized).toBe(false);
+    expect(libsql.getClient()).toBeNull();
+    expect(libsql.getDatabase()).toBeNull();
 
-    const mysql = createDataSource({ type: 'mysql', host: 'localhost', database: 'app' });
+    const mysql = createDataSource({ type: 'mysql', url: 'not-a-url' });
     await expect(mysql.initialize()).rejects.toThrow('MySQL initialization failed');
+    expect(mysql.isInitialized).toBe(false);
+    expect(mysql.getClient()).toBeNull();
 
-    const mongo = createDataSource({ type: 'mongodb', url: 'mongodb://localhost:27017/app' });
+    const mongo = createDataSource({ type: 'mongodb', url: 'not-a-url' });
     await expect(mongo.initialize()).rejects.toThrow('MongoDB initialization failed');
+    expect(mongo.isInitialized).toBe(false);
+    expect(mongo.getClient()).toBeNull();
+  });
+
+  test('unreachable servers fail fast during initialize with acquireTimeoutMs', async () => {
+    const postgres = createDataSource({
+      type: 'postgres',
+      url: 'postgres://u:p@127.0.0.1:1/app',
+      pool: { acquireTimeoutMs: 250 },
+    });
+    await expect(postgres.initialize()).rejects.toThrow('PostgreSQL initialization failed');
+    expect(postgres.isInitialized).toBe(false);
+
+    const mysql = createDataSource({
+      type: 'mysql',
+      url: 'mysql://root@127.0.0.1:1/app',
+      pool: { acquireTimeoutMs: 250 },
+    });
+    await expect(mysql.initialize()).rejects.toThrow('MySQL initialization failed');
+    expect(mysql.isInitialized).toBe(false);
+
+    const mongo = createDataSource({
+      type: 'mongodb',
+      url: 'mongodb://127.0.0.1:1/app',
+      pool: { acquireTimeoutMs: 250 },
+    });
+    await expect(mongo.initialize()).rejects.toThrow('MongoDB initialization failed');
+    expect(mongo.isInitialized).toBe(false);
+  });
+
+  test('buildConnectionUrl encodes credentials and supports mongodb/libsql defaults (via mocked drivers)', async () => {
+    const seen: any[] = [];
+    const mongo = new BunDataSource({
+      type: 'mongodb', username: 'user name', password: 'p@ss', host: 'mongo.local', database: 'appdb',
+    });
+    (mongo as any).initializeMongodb = async (url: string) => { seen.push(url); };
+    await mongo.initialize();
+    expect(seen[0]).toBe('mongodb://user%20name:p%40ss@mongo.local:27017/appdb');
+
+    const mongoDefault = new BunDataSource({ type: 'mongodb' });
+    (mongoDefault as any).initializeMongodb = async (url: string) => { seen.push(url); };
+    await mongoDefault.initialize();
+    expect(seen[1]).toBe('mongodb://localhost:27017/app');
+
+    const libsql = new BunDataSource({ type: 'libsql', database: 'local.db' });
+    (libsql as any).initializeLibsql = async (url: string) => { seen.push(url); };
+    await libsql.initialize();
+    expect(seen[2]).toBe('file:local.db');
+
+    const libsqlHosted = new BunDataSource({ type: 'libsql', host: 'db.turso.io', port: 443, database: 'prod' });
+    (libsqlHosted as any).initializeLibsql = async (url: string) => { seen.push(url); };
+    await libsqlHosted.initialize();
+    expect(seen[3]).toBe('libsql://db.turso.io:443/prod');
   });
 
   test('buildConnectionUrl defaults for postgres/mysql/sqlite (via mocked drivers)', async () => {
@@ -141,6 +198,43 @@ describe('BunDataSource lifecycle (sqlite)', () => {
     executeResult = [{ a: 2 }];
     expect(await ds.query('SELECT 1')).toEqual([{ a: 2 }]);
 
+    await ds.destroy();
+  });
+
+  test('lifecycle hooks close the pool and expose getDatabase()', async () => {
+    const ds = new BunDataSource({ type: 'sqlite', url: ':memory:' });
+    await ds.initialize();
+    expect(ds.getDatabase()).toBe(ds.getDrizzle());
+    let closeCount = 0;
+    (ds as any).client = { close: () => { closeCount++; } };
+    await ds.onModuleDestroy();
+    expect(closeCount).toBe(1);
+    expect(ds.isInitialized).toBe(false);
+    await ds.onApplicationShutdown('SIGTERM'); // idempotent once destroyed
+    expect(closeCount).toBe(1);
+
+    const ds2 = new BunDataSource({ type: 'sqlite', url: ':memory:' });
+    await ds2.initialize();
+    let ended = false;
+    (ds2 as any).client = { end: async () => { ended = true; } };
+    await ds2.onApplicationShutdown('SIGTERM');
+    expect(ended).toBe(true);
+    expect(ds2.isInitialized).toBe(false);
+  });
+
+  test('query normalizes mysql tuples and driver DML headers via mocked connections', async () => {
+    const ds = new BunDataSource({ type: 'sqlite', url: ':memory:' });
+    await ds.initialize();
+    (ds as any).driver = 'mysql';
+    (ds as any).client = {
+      query: async (sql: string) => (
+        sql.includes('INSERT')
+          ? [{ fieldCount: 0, affectedRows: 1, insertId: 3 }, null]
+          : [[{ id: 1, name: 'row' }], [{ name: 'id' }, { name: 'name' }]]
+      ),
+    };
+    expect(await ds.query('SELECT * FROM t')).toEqual([{ id: 1, name: 'row' }]);
+    expect(await ds.query('INSERT INTO t (name) VALUES (?)', ['row'])).toEqual([]);
     await ds.destroy();
   });
 

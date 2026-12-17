@@ -7,6 +7,8 @@ export interface DatabaseModuleOptions {
   username?: string;
   password?: string;
   ssl?: boolean | object;
+  /** Auth token for remote LibSQL/Turso connections. */
+  authToken?: string;
   pool?: PoolOptions;
   logging?: boolean | ((query: string, params?: any[]) => void);
 }
