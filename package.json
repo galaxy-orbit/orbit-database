@@ -1,6 +1,6 @@
 {
   "name": "@galaxy-stack/orbit-database",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "Database module for Orbit framework with repository pattern and transaction support",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,7 +20,7 @@
     "changeset": "changeset"
   },
   "dependencies": {
-    "@galaxy-stack/orbit-core": "^0.3.1"
+    "@galaxy-stack/orbit-core": "^0.3.2"
   },
   "devDependencies": {
     "@libsql/client": "^0.18.0",

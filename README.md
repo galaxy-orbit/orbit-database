@@ -174,12 +174,41 @@ const users = sqliteTable('users', {
 class AppModule {}
 ```
 
-`forFeature` đăng ký token `REPOSITORY_<EntityName>` và tự gọi `registerTable(entity, drizzleTable)`. Resolve repository qua DI rồi dùng:
+`forFeature` đăng ký token `REPOSITORY_<EntityName>` và tự gọi `registerTable(entity, drizzleTable)`. Có thể inject repository trực tiếp vào constructor bằng `@InjectRepository(Entity)`:
+
+```typescript
+import { Injectable } from '@galaxy-stack/orbit-core';
+import { InjectRepository, Repository } from '@galaxy-stack/orbit-database';
+
+@Injectable()
+class UserService {
+  constructor(@InjectRepository(User) private readonly repo: Repository<User>) {}
+
+  findAll() { return this.repo.findAll(); }
+  findOne(id: number) { return this.repo.findOne(id); }
+  create(data: Partial<User>) { return this.repo.create(data); }
+}
+```
+
+`@InjectRepository(Entity)` là decorator cho **tham số constructor**: nó ghi token DI `REPOSITORY_<EntityName>` (helper `getRepositoryToken(Entity)` trả về cùng token) để core resolve provider mà `DatabaseModule.forFeature()` cung cấp. Gắn lên property chỉ ghi `REPOSITORY_METADATA` để reflection, **không** inject — muốn nối property thủ công hãy dùng `@Inject(getRepositoryToken(Entity))`.
+
+Các cách tương đương khác:
+
+```typescript
+// Inject token trực tiếp
+constructor(@Inject('REPOSITORY_User') private readonly repo: Repository<User>) {}
+
+// Hoặc inject DATA_SOURCE rồi lấy repository
+constructor(@Inject(DATA_SOURCE) dataSource: BunDataSource) {
+  this.repo = dataSource.getRepository(User);
+}
+// dataSource.registerTable(User, users); const repo = dataSource.getRepository(User);
+```
+
+Sau khi có repository, dùng CRUD:
 
 ```typescript
 const repo = await container.resolve('REPOSITORY_User');
-// hoặc: dataSource.registerTable(User, users); const repo = dataSource.getRepository(User);
-
 await repo.findAll();
 await repo.findOne(1);               // null nếu không có
 await repo.findBy({ name: 'John' }); // AND các field có trong table
@@ -286,7 +315,7 @@ Cơ chế hoạt động:
 - Mỗi SQL driver kiểm tra: initialize/isInitialized + handles, raw query có/không tham số + normalization + DML, CRUD qua `DatabaseModule.forFeature` (create/findOne/findAll/findBy/update/delete/count), commit + rollback + isolation + nested savepoint + readOnly, destroy đóng client thật.
 - MongoDB kiểm tra: lifecycle/ping qua `getDatabase()`/`getClient()`, CRUD collection bằng native driver, parse tên DB từ URL (path, query string, fallback `app`), lifecycle hooks đóng client, và thông báo lỗi rõ ràng cho các API không hỗ trợ.
 
-Hiện trạng đã verify live: PostgreSQL 17, MySQL 9.6, MongoDB (standalone), SQLite local, LibSQL local `file:`. `postgres` (postgres.js fallback) chưa được cài trong môi trường test; nhánh fallback chỉ chạy khi `pg` không có.
+Hiện trạng đã verify live: PostgreSQL 17, MySQL 9.6, MongoDB (standalone), SQLite local, LibSQL local `file:`. Chạy `ORBIT_TEST_LIVE_DB=1 bun test packages/database/src/datasource/datasource-live.test.ts` cho kết quả **33 pass / 0 fail / 298 expect** (gồm cả SQLite + LibSQL local). `postgres` (postgres.js fallback) chưa được cài trong môi trường test; nhánh fallback chỉ chạy khi `pg` không có.
 
 ## Luồng hoạt động
 

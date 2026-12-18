@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { METADATA_KEYS } from '@galaxy-stack/orbit-core';
 
 export const ENTITY_METADATA = 'database:entity';
 export const COLUMN_METADATA = 'database:columns';
@@ -73,13 +74,44 @@ export function PrimaryGeneratedColumn(type: 'increment' | 'uuid' = 'increment')
   };
 }
 
-export function InjectRepository(entity: any): ParameterDecorator {
-  return (target, propertyKey, parameterIndex) => {
-    const existingRepos: Map<number, any> = 
+/** Injection token used by `DatabaseModule.forFeature()` for an entity repository. */
+export function getRepositoryToken(entity: any): string {
+  return `REPOSITORY_${entity.name}`;
+}
+
+/**
+ * Inject the repository registered by `DatabaseModule.forFeature([Entity])`.
+ *
+ * Constructor parameters are wired through the core DI token metadata
+ * (`orbit:inject:token`), so `@InjectRepository(User)` resolves the
+ * `REPOSITORY_User` provider without an explicit `@Inject()`. When applied to
+ * a property (legacy style) the entity is still recorded in
+ * `REPOSITORY_METADATA`; property injection needs an explicit constructor
+ * parameter or `@Inject(getRepositoryToken(Entity))` in Orbit.
+ */
+export function InjectRepository(entity: any): ParameterDecorator & PropertyDecorator {
+  return ((target: Object, propertyKey: string | symbol | undefined, parameterIndex?: number) => {
+    if (typeof parameterIndex === 'number') {
+      const existingRepos: Map<number, any> =
+        Reflect.getMetadata(REPOSITORY_METADATA, target, propertyKey!) || new Map();
+      existingRepos.set(parameterIndex, entity);
+      Reflect.defineMetadata(REPOSITORY_METADATA, existingRepos, target, propertyKey!);
+
+      // Core DI: make the constructor parameter resolve to the repository token
+      // created by DatabaseModule.forFeature().
+      const existingTokens: Record<number, any> =
+        Reflect.getMetadata(METADATA_KEYS.INJECT_TOKEN, target) || {};
+      existingTokens[parameterIndex] = getRepositoryToken(entity);
+      Reflect.defineMetadata(METADATA_KEYS.INJECT_TOKEN, existingTokens, target);
+      return;
+    }
+
+    // Property decorator: record metadata for compatibility (reflection only).
+    const existingRepos: Map<any, any> =
       Reflect.getMetadata(REPOSITORY_METADATA, target, propertyKey!) || new Map();
-    existingRepos.set(parameterIndex, entity);
+    existingRepos.set(propertyKey, entity);
     Reflect.defineMetadata(REPOSITORY_METADATA, existingRepos, target, propertyKey!);
-  };
+  }) as ParameterDecorator & PropertyDecorator;
 }
 
 function inferType(type: any): string {
