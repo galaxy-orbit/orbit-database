@@ -25,7 +25,7 @@
   "devDependencies": {
     "@libsql/client": "^0.18.0",
     "@types/pg": "^8.16.3",
-    "drizzle-orm": "^0.29.0",
+    "drizzle-orm": "^0.45.2",
     "mongodb": "^7.10.1",
     "mysql2": "^3.27.0",
     "pg": "^8.16.3",
